@@ -79,6 +79,8 @@ ggplot(data_F, aes(x=annual_density, y=clutchsize)) +
 # check residuals
 plot(m1)
 hist(residuals(m1))
+
+#mean slope etc for future predictions
 ```
 
 # step 2. linear regression - density as factor
@@ -89,6 +91,8 @@ data_F <- data_F |>
 
 m2<-lm(clutchsize~density_cat, data=data_F)
 summary(m2)
+
+#higher degrees of freedom used, less power to detect an effect but separate densities to look at as factors
 ```
 
 # step 3. linear regression - taking annual means
@@ -116,10 +120,15 @@ ggplot(data_means, aes(x=annual_density, y=CS_avg)) +
   geom_smooth(method=lm,   # Add linear regression line
               se=FALSE)+
   theme_classic(base_size = 15)
+
+#loose massive amount variation and datapoints, higher error effecting the p value which in other not so significant results could be fatal, 
 ```
 
 # step 4 mixed models
 ```{r}
+#fixed effect when effect on mean of response variable, random effect when effect on variance of response variable
+#residual error either biological effect or measurement error
+library(glmmTMB)
 
 m4 <- glmmTMB::glmmTMB(
   clutchsize ~ +(1|individual_id), # individual_id is fitted as a random effect to account for repeated measurements within females
@@ -128,6 +137,15 @@ m4 <- glmmTMB::glmmTMB(
 )
 m4
 summary(m4)
+confint(m4)
+
+
+m4.1 <- glmmTMB::glmmTMB(
+  clutchsize ~ +(1|individual_id) + (1|plot_id), # individual_id is fitted as a random effect to account for repeated measurements within females
+  family = gaussian(link = "identity"),
+  data = data_F
+)
+summary(m4.1)
 confint(m4)
 
 ```
