@@ -161,6 +161,31 @@ To arrive at the selection differential for the whole period, you average all th
 ```{r}
 
 ## make the dataframe: seldif with the right variables. These are annual values. Select also for the right sex.
+## recruits
+seldif <- data$fact_pfadult_id_year |>
+  filter(sex == 2, !is.na(wingpatch), !is.na(recruits)) |>
+  group_by(year) |>
+  summarise(n = n(), mean_wp = mean(wingpatch), sd_wp = sd(wingpatch),
+            sum_wf = sum(wingpatch * recruits), sum_fit = sum(recruits),
+            .groups = "drop") |>
+  mutate(weighted_mean_wp = sum_wf / sum_fit,
+         seldifferential  = (weighted_mean_wp - mean_wp) / sd_wp)
+
+mean(seldif$seldifferential, na.rm = TRUE)
+
+## adult survival (0/1)
+seldif_surv <- data$fact_pfadult_id_year |>
+  filter(sex == 2, !is.na(wingpatch), !is.na(survival)) |>
+  group_by(year) |>
+  summarise(n = n(), mean_wp = mean(wingpatch), sd_wp = sd(wingpatch),
+            sum_wf = sum(wingpatch * survival), sum_fit = sum(survival),
+            .groups = "drop") |>
+  mutate(weighted_mean_wp = sum_wf / sum_fit,
+         seldifferential  = (weighted_mean_wp - mean_wp) / sd_wp)
+
+mean(seldif_surv$seldifferential, na.rm = TRUE)
+
+
 ## Note that not all years have a fitness estimate (2025 and 2026 not yet)
 
 
@@ -170,9 +195,6 @@ To arrive at the selection differential for the whole period, you average all th
 
 
 ## Calculate the overall selection differential over all years by averaging the annual means
-
-mean(seldif$seldifferential, na.rm=TRUE)
-
 
 
 ````
