@@ -20,88 +20,50 @@ combined_data <- data %>%
     left_join(alldata$dim_individuals, by = "individual_id") %>%
     group_by(individual_id)
 
+#filter to females only and remove NA and 0 eggs
 
-
-# 2 model diagnostics
-combined_data %>%
-  summarise(across(c(eggs, hatched, fledged),
-    left_join(met_tables$dim_years, by = "year")
-  combined_data <- combined_data %>%
-    left_join(met_tables$dim_individuals, by = "individual_id") %>%
-    group_by(individual_id)
-
-
-
-# 2 model diagnostics
-combined_data %>%
-  summarise(across(c(eggs, hatched, fledged),
-                   list(mean = ~mean(.x, na.rm = TRUE),
-                        var  = ~var(.x,  na.rm = TRUE),
-                        zeros = ~sum(.x == 0, na.rm = TRUE))))
-
-# 3. Poisson dispersion test
-combined_data$individual_id <- factor(combined_data$individual_id)
-m_pois <- glmer(eggs ~ 1 + (1 | individual_id), family = poisson, data = combined_data)
-testDispersion(simulateResiduals(m_pois, n = 1000))
-
-# 4. negative binomial
-m_nb <- glmmTMB(eggs ~ 1 + (1 | individual_id), family = nbinom2, data = combined_data)
-testDispersion(simulateResiduals(m_nb, n = 1000))
-
-# 5. Conway-Maxwell-Poisson (handles underdispersion, stick with this)
-m_cmp <- glmmTMB(eggs ~ 1 + (1 | individual_id), family = compois, data = combined_data)
-testDispersion(simulateResiduals(m_cmp, n = 1000))
-
-#NAO index
-
-combined_data <- combined_data %>%
-  group_by(individual_id) %>%
+breeders <- combined_data |>
+  filter(sex == "1") |>
+  distinct() |>
+  filter(!is.na(eggs), eggs >= 1) |>
+  group_by(individual_id) |>
   mutate(
-    nao_between = mean(nao_winter, na.rm = TRUE),
-    nao_within  = nao_winter - nao_between
-  ) %>%
+    age_between = mean(min_age, na.rm = TRUE),
+    age_within  = min_age - age_between
+  ) |>
   ungroup()
 
-combined_data %>%
-  summarise(mean_within = mean(nao_within, na.rm = TRUE),
-            sd_within   = sd(nao_within,   na.rm = TRUE),
-            sd_between  = sd(nao_between,  na.rm = TRUE))
+#add NAO index
+
+breeders <- breeders %>%
+  group_by(individual_id) %>%
+  mutate(nao_between = mean(nao_winter, na.rm = TRUE),
+         nao_within  = nao_winter - nao_between) %>%
+  ungroup()
+
 
 
 #statistics on NAO index
 
 library(lme4)
 
-m_slope_indiv <- lmer(layingdate ~ nao_winter + (1 + nao_winter || individual_id) + (1 | year),
-                data = combined_data)
+m_slope_indiv <- glmmTMB(layingdate ~ nao_winter + (1 + nao_winter || individual_id) + (1 | year),
+                data = breeders)
 summary(m_slope_indiv)
-isSingular(m_slope_indiv)
+
 
 #statistics hellman
 
-m_hellmann <- lmer(layingdate ~ hellmann_winter + (1 | year) + (1 | individual_id),
-                   data = combined_data)
+m_hellmann <- glmmTMB(layingdate ~ hellmann_winter + (1 | year) + (1 | individual_id),
+                   data = breeders)
 summary(m_hellmann)
 
 
 #statistics sahel rainfall
-m_sahel <- lmer(layingdate ~ sahel_index + (1 | year) + (1 | individual_id),
-                data = combined_data)
+m_sahel <- glmmTMB(layingdate ~ sahel_index + (1 | year) + (1 | individual_id),
+                data = breeders)
 summary(m_sahel)
 
-#filter out male
-females <- combined_data %>% filter(sex == 1)
-
-#statistics on females only
-m_year_f <- lmer(layingdate ~ nao_winter + (1 | year) + (1 | individual_id),
-                 data = females)
-summary(m_year_f)
-VarCorr(m_year_f)
-
-
-m_eggs_cmp <- glmmTMB(eggs ~ 1 + (1 | individual_id), family = compois, data = d_eggs)
-summary(m_eggs_cmp)
-testDispersion(simulateResiduals(m_eggs_cmp, n = 1000))
 
 
 m_lay <- glmmTMB::glmmTMB(
@@ -109,6 +71,7 @@ m_lay <- glmmTMB::glmmTMB(
   family = gaussian(link = "identity"),
   data = breeders
 )
+
 summary(m_lay)
 confint(m_lay)
 
@@ -123,12 +86,8 @@ R_lay <- var_individual / (var_individual + var_year + var_residual)
 R_lay
 
 
-#betwen and within individuals comparison
-breeders <- breeders %>%
-  group_by(individual_id) %>%
-  mutate(nao_between = mean(nao_winter, na.rm = TRUE),
-         nao_within  = nao_winter - nao_between) %>%
-  ungroup()
+#between and within individuals comparison
+
 
 m_bw <- glmmTMB::glmmTMB(
   layingdate ~ nao_between + nao_within + (1 | individual_id),
@@ -154,28 +113,6 @@ R_null <- var_individual / (var_individual + var_year + var_residual)
 R_null
 
 
-#fledged and hatched success repeatability
-
-# Hatched
-m_h <- glmmTMB::glmmTMB(
-  hatched ~ 1 + (1 | year) + (1 | individual_id),
-  family = poisson(link = "log"),
-  data = breeders
-)
-summary(m_h)
-VarCorr(m_h)
-
-
-
-# Fledged
-m_f <- glmmTMB::glmmTMB(
-  fledged ~ 1 + (1 | year) + (1 | individual_id),
-  family = poisson(link = "log"),
-  data = breeders
-)
-summary(m_f)
-VarCorr(m_f)
-
 ###add vole data
 
 m_lay_both <- glmmTMB::glmmTMB(
@@ -185,40 +122,15 @@ m_lay_both <- glmmTMB::glmmTMB(
 summary(m_lay_both)
 VarCorr(m_lay_both)
 
-#abundance effect on hatching success
-m_h_vole <- glmmTMB::glmmTMB(
-  hatched ~ 1 + vole_march + (1 | year),
-  family = poisson(link = "log"), data = breeders
-)
-summary(m_h_vole); VarCorr(m_h_vole)
 
-#abundance effect on fledging success
-
-m_f_vole <- glmmTMB::glmmTMB(
-  fledged ~ 1 + vole_march + (1 | year) + (1 | individual_id),
-  family = poisson(link = "log"), data = breeders
-)
-summary(m_f_vole); VarCorr(m_f_vole)
-
-#mismatch of each years populaton average 
-
-breeders <- breeders %>%
-  group_by(year) %>%
-  mutate(mismatch = layingdate - mean(layingdate, na.rm = TRUE)) %>%
-  ungroup()
-
-m4 <- glmmTMB::glmmTMB(
-  fledged ~ 1 + vole_march + mismatch + (1 | year) + (1 | individual_id),
-  family = poisson(link = "log"), data = breeders
-)
-summary(m4); VarCorr(m4)
 
 #age of female for successful fledging
-m_f_age <- glmmTMB::glmmTMB(
-  fledged ~ 1 + mismatch + min_age + (1 | year) + (1 | individual_id),
-  family = poisson(link = "log"), data = breeders
+m_agefledge <- glmmTMB(
+  fledged ~ min_age + (1 | year) + (1 | individual_id),
+  family = compois, data = breeders
 )
-summary(m_f_age); VarCorr(m_f_age)
+
+summary(m_agefledge); VarCorr(m_agefledge)
 
 #check correlation between laying date and age (older tends to lay earlier)
 
@@ -230,13 +142,23 @@ breeders <- breeders %>%
 
 cor.test(breeders$age_c, breeders$date_c, use = "complete.obs")
 
-#check success of older indiviudals beyond laying date
 
-m_f_both <- glmmTMB::glmmTMB(
-  fledged ~ 1 + min_age + layingdate + (1 | year) + (1 | individual_id),
-  family = poisson(link = "log"), data = breeders
+
+#age effect within and between ##final model##
+breeders <- breeders |>
+  dplyr::group_by(individual_id) |>
+  dplyr::mutate(age_between = mean(min_age, na.rm = TRUE),
+                age_within  = min_age - age_between) |>
+  dplyr::ungroup()
+
+
+m_fledgedprop <- glmmTMB(
+  cbind(fledged, eggs - fledged) ~  age_between + age_within +
+    (1 | year) + (1 | individual_id),
+  family = binomial, data = breeders
 )
-summary(m_f_both)
+summary(m_fledgedprop)
+
 
 #competition as driver
 
@@ -252,7 +174,7 @@ m_lay_density <- glmmTMB::glmmTMB(
   family = gaussian(), data = breeders_comp
 )
 summary(m_lay_density)
-AIC(m_lay_final, m_lay_density)
+AIC(m_lay_density)
 
 #check density and vole correlation 
 
@@ -265,111 +187,139 @@ yrs <- breeders_comp %>%
 summary(lm(mean_date ~ voles + n, data = yrs))
 
 #check AIC of all models
-AIC(m_lay_final, m_lay_density, m_lay_both, m4, m_slope_indiv, m_hellmann, m_sahel, m_bw, m_null, m_h_vole, m_f_vole, m_f_age, m_f_both)
+AIC( m_lay_density, m_lay_both, m_slope_indiv, m_hellmann, m_sahel, m_bw, m_null, m_h_vole, m_f_vole, m_f_age, m_f_both)
+
+### food index ( voles per buzzard ) ##final model##
+
+breeders_comp <- breeders_comp %>% mutate(vole_march = na_if(vole_march, 0))
+
+breeders_comp <- breeders_comp %>%
+  mutate(food_index = vole_march / n_females) %>%
+  group_by(individual_id) %>%
+  mutate(
+    food_between = mean(food_index, na.rm = TRUE),
+    food_within  = food_index - food_between
+  ) %>%
+  ungroup() %>%
+  mutate(food_between_c = food_between - mean(food_between, na.rm = TRUE))
+
+#index only 
+m_foodindex <- glmmTMB(
+  layingdate ~ food_index + (1 | individual_id) + (1 | year),
+  family = gaussian(link = "identity"),
+  data = breeders_comp
+)
+
+# within/between split 
+m_split <- glmmTMB(
+  layingdate ~ food_between_c + food_within + (1 | individual_id) + (1 | year),
+  family = gaussian(link = "identity"),
+  data = breeders_comp
+)
+
+#repeatability 
+
+vc <- VarCorr(m_split)$cond
+
+var_individual <- as.numeric(vc$individual_id[1, 1])
+var_year       <- as.numeric(vc$year[1, 1])
+var_residual   <- sigma(m_split)^2
+
+R_index <- var_individual / (var_individual + var_year + var_residual)
+R_index
+
+
+
+AIC(m_foodindex, m_split, m_plasticity)
+anova(m_split, m_plasticity)         
+summary(m_split)
+confint(m_split, method = "profile")
+
+#CI of repeatability of laying date
+library(lme4); library(boot)
+
+library(performance)
+
+set.seed(42)
+icc(m_split, by_group = TRUE)
+ 
+m_lmer <- lmer(layingdate ~ food_between_c + food_within +
+                 (1 | individual_id) + (1 | year),
+               data = breeders_comp, REML = FALSE)
+
+rep_fun <- function(fit) {
+  vc <- as.data.frame(VarCorr(fit))
+  v  <- setNames(vc$vcov, vc$grp)
+  c(indiv = v[["individual_id"]] / sum(v),
+    year  = v[["year"]]          / sum(v))
+}
+
+set.seed(42)
+b <- bootMer(m_lmer, rep_fun, nsim = 1000, use.u = FALSE)
+apply(b$t, 2, quantile, c(0.025, 0.975))
+
 
 
 ###Figures###
+
 library(ggplot2)
-library(dplyr)
-library(glmmTMB)
+library(ggeffects)
+#overall effect of food index on laying date
+p1 <- plot(ggpredict(m_foodindex, terms = "food_index [all]")) +
+  labs(x = "Food index (voles per female)",
+       y = "Laying date (days after 1. January)",
+       title = "Overall effect of per-capita food on laying date") +
+  theme_bw()
+p1
 
-# variance partitioning 
+ggsave("fig_food_index.png", p1, width = 6, height = 4, dpi = 300)
 
-vc_lay <- VarCorr(m_lay)$cond
-vc_hat <- VarCorr(m_h2)$cond   # year-only model
-vc_fle <- VarCorr(m_f)$cond
+#within between split
 
-var_df <- data.frame(
-  trait = factor(c("Laying date", "Hatched", "Fledged"),
-                 levels = c("Laying date", "Hatched", "Fledged")),
-  individual = c(as.numeric(vc_lay$individual_id[1,1]),
-                 NA,   # dropped from model
-                 as.numeric(vc_fle$individual_id[1,1])),
-  year       = c(as.numeric(vc_lay$year[1,1]),
-                 as.numeric(vc_hat$year[1,1]),
-                 as.numeric(vc_fle$year[1,1])),
-  residual   = c(sigma(m_lay)^2, 1, 1)
+library(ggplot2)
+
+b0  <- fixef(m_split)$cond["(Intercept)"]
+b_w <- fixef(m_split)$cond["food_within"]
+b_b <- fixef(m_split)$cond["food_between_c"]
+
+ci <- confint(m_split, method = "profile", parm = c("food_within", "food_between_c"))
+
+rng <- range(c(breeders_comp$food_within, breeders_comp$food_between_c), na.rm = TRUE)
+xs  <- seq(rng[1], rng[2], length.out = 200)
+
+ribbon <- data.frame(
+  x    = rep(xs, 2),
+  ymin = c(b0 + ci["food_within", 1]    * xs, b0 + ci["food_between_c", 1] * xs),
+  ymax = c(b0 + ci["food_within", 2]    * xs, b0 + ci["food_between_c", 2] * xs),
+  term = rep(c("Within", "Between"), each = length(xs))
 )
 
-# convert to proportions
-var_long <- var_df %>%
-  mutate(total = rowSums(cbind(individual_id, year, residual), na.rm = TRUE)) %>%
-  mutate(across(c(individual_id, year, residual), ~ .x / total)) %>%
-  tidyr::pivot_longer(c(individual_id, year, residual),
-                      names_to = "component", values_to = "prop") %>%
-  mutate(component = factor(component,
-                            levels = c("individual", "year", "residual"),
-                            labels = c("Individual", "Year", "Residual")))
+lines <- data.frame(
+  x    = rep(xs, 2),
+  y    = c(b0 + b_w * xs, b0 + b_b * xs),
+  term = rep(c("Within", "Between"), each = length(xs))
+)
 
-p1 <- ggplot(var_long, aes(x = trait, y = prop, fill = component)) +
-  geom_col(position = "stack", width = 0.7) +
-  scale_fill_manual(values = c("#2c7fb8", "#f0a202", "grey75")) +
-  scale_y_continuous(labels = scales::percent, expand = c(0, 0)) +
-  labs(x = NULL, y = "Proportion of total variance", fill = NULL) +
-  theme_classic(base_size = 12) +
-  theme(legend.position = "top")
-p1
-ggsave("fig1_variance_partitioning.png", p1,
-       width = 6, height = 4, dpi = 300)
+cols <- c("Within" = "firebrick", "Between" = "steelblue")
 
-
- breeders_comp %>%
-  group_by(year) %>%
-  summarise(mean_date = mean(layingdate, na.rm = TRUE),
-            n = first(n_females))
-
-p2 <-ggplot(yrs, aes(x = n, y = mean_date)) +
-  geom_smooth(method = "lm", formula = y ~ x,
-              colour = "#c47a3d", fill = "#e8c4a0", linewidth = 1.2) +
-  labs(x = "Number of breeding females",
-       y = "Mean laying date (days from 1 Jan)",
-       title = "Crowded years start earlier") +
-  theme_minimal(base_size = 13)
-p2
-ggsave("fig5_laying_date_vs_fledging.png", last_plot(),
-       width = 6, height = 4, dpi = 300)
+ggplot(breeders_comp) +
+  geom_point(aes(x = food_within, y = layingdate), alpha = 0.12, size = 0.7) +
+  geom_ribbon(data = ribbon, aes(x = x, ymin = ymin, ymax = ymax, fill = term),
+              alpha = 0.2, colour = NA) +
+  geom_line(data = lines, aes(x = x, y = y, colour = term), linewidth = 1) +
+  scale_fill_manual(values = cols) +
+  scale_colour_manual(values = cols) +
+  coord_cartesian(xlim = rng) +
+  labs(x = "Food index (Voles per female, centred)", y = "Laying date (days after 1. January)",
+       fill = NULL, colour = NULL) +
+  theme_bw() +
+  labs(title = "Within- and between-individual effects of\nper-capita food on laying date")
 
 
-p3 <- breeders_comp %>%
-  filter(!is.na(fledged), !is.na(layingdate)) %>%
-  ggplot(aes(x = layingdate, y = fledged)) +
-  geom_jitter(width = 0.4, height = 0.12, alpha = 0.25, size = 1.4,
-              colour = "#1f5c45") +
-  geom_smooth(method = "glm", method.args = list(family = "poisson"),
-              colour = "#c47a3d", fill = "#e8c4a0", linewidth = 1.2) +
-  coord_cartesian(xlim = c(NA, 130)) +
-  labs(x = "Laying date (days from 1 Jan)", y = "Chicks fledged",
-       title = "Earlier layers fledge more chicks") +
-  theme_minimal(base_size = 13)
+ggsave("fig_food_index_within_between.png", width = 6, height = 4, dpi = 300)
 
-p3
 
-ggsave("fig6_laying_date_vs_fledging.png", last_plot(),
-       width = 6, height = 4, dpi = 300)
 
-m_date <- lmer(layingdate ~ 1 + (1 | individual_id), data = breeders_comp)
 
-re_df <- as.data.frame(ranef(m_date, condVar = TRUE))
-
-ind <- re_df %>%
-  filter(term == "(Intercept)") %>%
-  transmute(individual_id = grp,
-            est = condval,
-            se = condsd) %>%
-  mutate(n_records = as.integer(table(breeders_comp$individual_id)[individual_id])) %>%
-  filter(n_records >= 3) %>%
-  arrange(est) %>%
-  mutate(rank = row_number())
-
-p4 <- ggplot(ind, aes(x = rank, y = est)) +
-  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
-  geom_errorbar(aes(ymin = est - 1.96 * se, ymax = est + 1.96 * se),
-                width = 0, colour = "#1f5c45", alpha = 0.5) +
-  geom_point(size = 1.5, colour = "#1f5c45") +
-  labs(x = "Female (ranked)", y = "Deviation in laying date (days)",
-       title = "Females differ in when they lay",
-       subtitle = "Bars are 95% CIs, R = 0.386") +
-  theme_minimal(base_size = 12)
-p4
 
 ```
