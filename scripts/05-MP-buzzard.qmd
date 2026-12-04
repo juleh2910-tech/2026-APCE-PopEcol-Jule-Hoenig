@@ -159,6 +159,18 @@ m_fledgedprop <- glmmTMB(
 )
 summary(m_fledgedprop)
 
+#fledging success of age with layingdate colinearity check
+m_fledge_timing <- glmmTMB(
+  cbind(fledged, eggs - fledged) ~
+    scale(layingdate) + age_between + age_within +
+    (1 | year) + (1 | individual_id),
+  family = binomial,
+  data = breeders,
+  na.action = na.omit
+)
+summary(m_fledge_timing)
+icc(m_fledge_timing, by_group = TRUE)
+
 
 #competition as driver
 
@@ -187,7 +199,7 @@ yrs <- breeders_comp %>%
 summary(lm(mean_date ~ voles + n, data = yrs))
 
 #check AIC of all models
-AIC( m_lay_density, m_lay_both, m_slope_indiv, m_hellmann, m_sahel, m_bw, m_null, m_h_vole, m_f_vole, m_f_age, m_f_both)
+AIC( m_lay_density, m_lay_both, m_slope_indiv, m_hellmann, m_sahel, m_bw, m_null)
 
 ### food index ( voles per buzzard ) ##final model##
 
@@ -217,6 +229,12 @@ m_split <- glmmTMB(
   data = breeders_comp
 )
 
+sd_between <- sd(tapply(breeders_comp$food_index, breeders_comp$individual_id, mean, na.rm = TRUE))
+sd_within  <- sd(breeders_comp$food_index - ave(breeders_comp$food_index, breeders_comp$individual_id, FUN = mean, na.rm = TRUE), na.rm = TRUE)
+
+c(between_per_sd = -25.4 * sd_between,
+  within_per_sd  = -14.4 * sd_within)
+
 #repeatability 
 
 vc <- VarCorr(m_split)$cond
@@ -236,27 +254,11 @@ summary(m_split)
 confint(m_split, method = "profile")
 
 #CI of repeatability of laying date
-library(lme4); library(boot)
 
 library(performance)
 
 set.seed(42)
 icc(m_split, by_group = TRUE)
- 
-m_lmer <- lmer(layingdate ~ food_between_c + food_within +
-                 (1 | individual_id) + (1 | year),
-               data = breeders_comp, REML = FALSE)
-
-rep_fun <- function(fit) {
-  vc <- as.data.frame(VarCorr(fit))
-  v  <- setNames(vc$vcov, vc$grp)
-  c(indiv = v[["individual_id"]] / sum(v),
-    year  = v[["year"]]          / sum(v))
-}
-
-set.seed(42)
-b <- bootMer(m_lmer, rep_fun, nsim = 1000, use.u = FALSE)
-apply(b$t, 2, quantile, c(0.025, 0.975))
 
 
 
