@@ -124,54 +124,6 @@ VarCorr(m_lay_both)
 
 
 
-#age of female for successful fledging
-m_agefledge <- glmmTMB(
-  fledged ~ min_age + (1 | year) + (1 | individual_id),
-  family = compois, data = breeders
-)
-
-summary(m_agefledge); VarCorr(m_agefledge)
-
-#check correlation between laying date and age (older tends to lay earlier)
-
-breeders <- breeders %>%
-  group_by(individual_id) %>%
-  mutate(age_c = min_age - mean(min_age, na.rm = TRUE),
-         date_c = layingdate - mean(layingdate, na.rm = TRUE)) %>%
-  ungroup()
-
-cor.test(breeders$age_c, breeders$date_c, use = "complete.obs")
-
-
-
-#age effect within and between ##final model##
-breeders <- breeders |>
-  dplyr::group_by(individual_id) |>
-  dplyr::mutate(age_between = mean(min_age, na.rm = TRUE),
-                age_within  = min_age - age_between) |>
-  dplyr::ungroup()
-
-
-m_fledgedprop <- glmmTMB(
-  cbind(fledged, eggs - fledged) ~  age_between + age_within +
-    (1 | year) + (1 | individual_id),
-  family = binomial, data = breeders
-)
-summary(m_fledgedprop)
-
-#fledging success of age with layingdate colinearity check
-m_fledge_timing <- glmmTMB(
-  cbind(fledged, eggs - fledged) ~
-    scale(layingdate) + age_between + age_within +
-    (1 | year) + (1 | individual_id),
-  family = binomial,
-  data = breeders,
-  na.action = na.omit
-)
-summary(m_fledge_timing)
-icc(m_fledge_timing, by_group = TRUE)
-
-
 #competition as driver
 
 breeders_comp <- breeders %>%
@@ -248,8 +200,7 @@ R_index
 
 
 
-AIC(m_foodindex, m_split, m_plasticity)
-anova(m_split, m_plasticity)         
+AIC(m_foodindex, m_split)       
 summary(m_split)
 confint(m_split, method = "profile")
 
@@ -260,12 +211,97 @@ library(performance)
 set.seed(42)
 icc(m_split, by_group = TRUE)
 
+##does advance in laying date give higher fledging success?
 
+timing <- combined_data |>
+  group_by(individual_id) |>
+  mutate(laydate_between = mean(layingdate, na.rm = TRUE),
+         laydate_within  = layingdate - laydate_between) |>
+  ungroup()
+
+m_timing <- glmmTMB(cbind(fledged, eggs - fledged) ~
+                      timing$laydate_between + timing$laydate_within +
+                      (1 | year) + (1 | individual_id),
+                    family = binomial, data = combined_data)
+
+summary(m_timing)
+
+
+
+#with food index 
+
+library(dplyr)
+
+timingfood <- breeders_comp |>
+  left_join(timing |> select(individual_id, year, laydate_between, laydate_within),
+            by = c("individual_id", "year"))
+  group_by(individual_id) |>
+  mutate(food_between = mean(food_index, na.rm = TRUE),
+         food_within  = food_index - food_between) |>
+  ungroup() |>
+  mutate(food_between_c = food_between - mean(food_between, na.rm = TRUE))
+
+m <- glmmTMB(cbind(fledged, eggs - fledged) ~
+               laydate_between + laydate_within +
+               food_between_c + food_within +
+               (1 | year) + (1 | individual_id),
+             family = binomial, data = timingfood)
+summary(m)
+
+
+
+
+#does age of female predict successful fledging
+m_agefledge <- glmmTMB(
+  fledged ~ min_age + (1 | year) + (1 | individual_id),
+  family = compois, data = breeders
+)
+
+summary(m_agefledge); VarCorr(m_agefledge)
+
+#check correlation between laying date and age (older tends to lay earlier)
+
+breeders <- breeders %>%
+  group_by(individual_id) %>%
+  mutate(age_c = min_age - mean(min_age, na.rm = TRUE),
+         date_c = layingdate - mean(layingdate, na.rm = TRUE)) %>%
+  ungroup()
+
+cor.test(breeders$age_c, breeders$date_c, use = "complete.obs")
+
+#age effect within and between ##final model##
+breeders <- breeders |>
+  dplyr::group_by(individual_id) |>
+  dplyr::mutate(age_between = mean(min_age, na.rm = TRUE),
+                age_within  = min_age - age_between) |>
+  dplyr::ungroup()
+
+
+m_fledgedprop <- glmmTMB(
+  cbind(fledged, eggs - fledged) ~  age_between + age_within +
+    (1 | year) + (1 | individual_id),
+  family = binomial, data = breeders
+)
+summary(m_fledgedprop)
+
+#fledging success of age with layingdate colinearity check
+m_fledge_timing <- glmmTMB(
+  cbind(fledged, eggs - fledged) ~
+    scale(layingdate) + age_between + age_within +
+    (1 | year) + (1 | individual_id),
+  family = binomial,
+  data = breeders,
+  na.action = na.omit
+)
+summary(m_fledge_timing)
+library(performance)
+icc(m_fledge_timing, by_group = TRUE)
 
 ###Figures###
 
 library(ggplot2)
 library(ggeffects)
+
 #overall effect of food index on laying date
 p1 <- plot(ggpredict(m_foodindex, terms = "food_index [all]")) +
   labs(x = "Food index (voles per female)",
