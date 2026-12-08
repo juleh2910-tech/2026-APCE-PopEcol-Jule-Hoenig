@@ -1,0 +1,33 @@
+model,term,group,estimate,conf.low,conf.high
+Null,sd__(Intercept),year,4.19590820648089,6.802206582492317,7.621386430805822
+Null,sd__(Intercept),individual_id,6.450342635927177,NA,NA
+Null,sd__Observation,Residual,7.200155897433401,NA,NA
+NAO,sd__(Intercept),individual_id,5.720856081659968,NA,NA
+NAO,sd__Observation,Residual,8.222477691276652,NA,NA
+NAO random slope,sd__(Intercept),individual_id,6.438052137285652,6.804667693292547,7.624205509443574
+NAO random slope,sd__nao_winter,individual_id,1.988378588155318e-30,NA,NA
+NAO random slope,cor__(Intercept).nao_winter,individual_id,0,NA,NA
+NAO random slope,sd__(Intercept),year,3.784177290947427,NA,NA
+NAO random slope,sd__Observation,Residual,7.20279007865242,NA,NA
+Hellmann,sd__(Intercept),year,4.001774676252513,6.803528418743079,7.622873498868925
+Hellmann,sd__(Intercept),individual_id,6.443325711407934,NA,NA
+Hellmann,sd__Observation,Residual,7.2015579204806945,NA,NA
+Sahel,sd__(Intercept),year,4.05537265019448,6.802363709691428,7.621517512585139
+Sahel,sd__(Intercept),individual_id,6.4483137629493905,NA,NA
+Sahel,sd__Observation,Residual,7.200300975680588,NA,NA
+NAO + voles,sd__(Intercept),year,3.1695154879508087,6.8084862666337855,7.629464271578251
+NAO + voles,sd__(Intercept),individual_id,6.4158874702506825,NA,NA
+NAO + voles,sd__Observation,Residual,7.207295103907823,NA,NA
+Voles + density,sd__(Intercept),year,2.2245825625679374,6.821101143398554,7.646275214240719
+Voles + density,sd__(Intercept),individual_id,6.34613139539568,NA,NA
+Voles + density,sd__Observation,Residual,7.221912254146915,NA,NA
+Food index,sd__(Intercept),individual_id,6.317712543267284,6.77364938917542,7.77934166680989
+Food index,sd__(Intercept),year,3.3370376353169755,NA,NA
+Food index,sd__Observation,Residual,7.259100008236125,NA,NA
+Food within/between,sd__(Intercept),individual_id,5.661187227094134,7.68583613450751,8.786617140494837
+Food within/between,sd__Observation,Residual,8.2178159822728,NA,NA
+Timing -> success,sd__(Intercept),individual_id,0.5921188700560314,NA,NA
+Timing + food -> success,sd__(Intercept),individual_id,0.6410668543359687,NA,NA
+Age -> success,sd__(Intercept),individual_id,0.6129351332821688,NA,NA
+Age + timing -> success,sd__(Intercept),year,0.2939702640376531,NA,NA
+Age + timing -> success,sd__(Intercept),individual_id,0.588493222827095,NA,NA

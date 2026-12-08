@@ -1,0 +1,14 @@
+model,formula,family,n,AIC
+Null,layingdate ~ 1 + (1 | year) + (1 | individual_id),gaussian,925,6617.600593239302
+NAO,layingdate ~ food_within + food_between_c + (1 | individual_id),gaussian,701,5120.083608041236
+NAO random slope,layingdate ~ nao_winter + (1 + nao_winter || individual_id) +      (1 | year),gaussian,925,NA
+Hellmann,layingdate ~ hellmann_winter + (1 | year) + (1 | individual_id),gaussian,925,6617.922095694236
+Sahel,layingdate ~ sahel_index + (1 | year) + (1 | individual_id),gaussian,925,6618.348100401322
+NAO + voles,layingdate ~ nao_winter + vole_march + (1 | year) + (1 | individual_id),gaussian,925,6611.953018190056
+Voles + density,layingdate ~ 1 + vole_march + n_females + (1 | year) + (1 | individual_id),gaussian,925,6600.725499759357
+Food index,layingdate ~ food_index + (1 | individual_id) + (1 | year),gaussian,701,5043.352419151621
+Food within/between,layingdate ~ food_between_c + food_within + (1 | individual_id),gaussian,701,5129.5950749637395
+Timing -> success,"cbind(fledged, eggs - fledged) ~ timing$laydate_between + timing$laydate_within +      (1 | individual_id)",binomial,1751,4233.098385030806
+Timing + food -> success,"cbind(fledged, eggs - fledged) ~ laydate_between + laydate_within +      food_between_c + food_within + (1 | individual_id)",binomial,738,1824.8757466839324
+Age -> success,"cbind(fledged, eggs - fledged) ~ age_between + age_within + (1 |      individual_id)",binomial,1194,2854.6155346061423
+Age + timing -> success,"cbind(fledged, eggs - fledged) ~ scale(layingdate) + age_between +      age_within + (1 | year) + (1 | individual_id)",binomial,882,2115.2085778639303

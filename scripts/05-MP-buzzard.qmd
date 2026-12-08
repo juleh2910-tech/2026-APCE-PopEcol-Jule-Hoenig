@@ -66,14 +66,14 @@ summary(m_sahel)
 
 
 
-m_lay <- glmmTMB::glmmTMB(
+m_lay_fig <- glmmTMB::glmmTMB(
   layingdate ~ nao_winter + (1 | year) + (1 | individual_id),
   family = gaussian(link = "identity"),
   data = breeders
 )
 
-summary(m_lay)
-confint(m_lay)
+summary(m_lay_fig)
+confint(m_lay_fig)
 
 # repeatability of laying date
 var_components <- as.data.frame(glmmTMB::VarCorr(m_lay)$cond)
@@ -176,16 +176,27 @@ m_foodindex <- glmmTMB(
 
 # within/between split 
 m_split <- glmmTMB(
-  layingdate ~ food_between_c + food_within + (1 | individual_id) + (1 | year),
+  layingdate ~ food_between_c + food_within + (1 | individual_id),
   family = gaussian(link = "identity"),
   data = breeders_comp
 )
+summary(m_split)
+library(dplyr)
 
-sd_between <- sd(tapply(breeders_comp$food_index, breeders_comp$individual_id, mean, na.rm = TRUE))
-sd_within  <- sd(breeders_comp$food_index - ave(breeders_comp$food_index, breeders_comp$individual_id, FUN = mean, na.rm = TRUE), na.rm = TRUE)
+s  <- summary(m_split)$coefficients$cond
+sd_w <- sd(breeders_comp$food_within,    na.rm = TRUE)
+sd_b <- sd(breeders_comp$food_between_c, na.rm = TRUE)
 
-c(between_per_sd = -25.4 * sd_between,
-  within_per_sd  = -14.4 * sd_within)
+data.frame(term = rownames(s), est = s[,1], se = s[,2]) |>
+  filter(term != "(Intercept)") |>
+  mutate(sd_x = ifelse(term == "food_within", sd_w, sd_b),
+         est_sd = est * sd_x,
+         se_sd  = se  * sd_x,
+         lo = est_sd - 1.96 * se_sd,
+         hi = est_sd + 1.96 * se_sd) |>
+  select(term, sd_x, est_sd, se_sd, lo, hi) |>
+  print(digits = 3)
+
 
 #repeatability 
 
@@ -201,15 +212,15 @@ R_index
 
 
 AIC(m_foodindex, m_split)       
-summary(m_split)
 confint(m_split, method = "profile")
 
 #CI of repeatability of laying date
 
 library(performance)
 
-set.seed(42)
 icc(m_split, by_group = TRUE)
+VarCorr(m_split)
+
 
 ##does advance in laying date give higher fledging success?
 
@@ -221,12 +232,12 @@ timing <- combined_data |>
 
 m_timing <- glmmTMB(cbind(fledged, eggs - fledged) ~
                       timing$laydate_between + timing$laydate_within +
-                      (1 | year) + (1 | individual_id),
+                       (1 | individual_id),
                     family = binomial, data = combined_data)
 
 summary(m_timing)
 
-
+confint(m_timing, method = "profile")
 
 #with food index 
 
@@ -241,12 +252,11 @@ timingfood <- breeders_comp |>
   ungroup() |>
   mutate(food_between_c = food_between - mean(food_between, na.rm = TRUE))
 
-m <- glmmTMB(cbind(fledged, eggs - fledged) ~
+m_timing_food <- glmmTMB(cbind(fledged, eggs - fledged) ~
                laydate_between + laydate_within +
-               food_between_c + food_within +
-               (1 | year) + (1 | individual_id),
+               food_between_c + food_within + (1 | individual_id),
              family = binomial, data = timingfood)
-summary(m)
+summary(m_timing_food)
 
 
 
@@ -279,10 +289,15 @@ breeders <- breeders |>
 
 m_fledgedprop <- glmmTMB(
   cbind(fledged, eggs - fledged) ~  age_between + age_within +
-    (1 | year) + (1 | individual_id),
+     (1 | individual_id),
   family = binomial, data = breeders
 )
 summary(m_fledgedprop)
+confint(m_fledgedprop, method = "profile")
+icc(m_fledgedprop, by_group = TRUE)
+ci_prof <- confint(m_fledgedprop, method = "profile")
+ci_prof
+
 
 #fledging success of age with layingdate colinearity check
 m_fledge_timing <- glmmTMB(
@@ -296,7 +311,7 @@ m_fledge_timing <- glmmTMB(
 summary(m_fledge_timing)
 library(performance)
 icc(m_fledge_timing, by_group = TRUE)
-
+confint(m_fledge_timing, method = "profile")
 ###Figures###
 
 library(ggplot2)
@@ -314,49 +329,196 @@ ggsave("fig_food_index.png", p1, width = 6, height = 4, dpi = 300)
 
 #within between split
 
-library(ggplot2)
+library(lme4); library(dplyr); library(ggplot2)
 
-b0  <- fixef(m_split)$cond["(Intercept)"]
-b_w <- fixef(m_split)$cond["food_within"]
-b_b <- fixef(m_split)$cond["food_between_c"]
+m_lay <- lmer(layingdate ~ food_within + food_between_c  + (1 | individual_id),
+              data = breeders_comp)
 
-ci <- confint(m_split, method = "profile", parm = c("food_within", "food_between_c"))
+co <- as.data.frame(summary(m_lay)$coefficients)
+co$term <- rownames(co); names(co)[1:2] <- c("est", "se")
 
-rng <- range(c(breeders_comp$food_within, breeders_comp$food_between_c), na.rm = TRUE)
-xs  <- seq(rng[1], rng[2], length.out = 200)
+d <- co |>
+  filter(term %in% c("food_within", "food_between_c")) |>
+  mutate(lo = est - 1.96 * se, hi = est + 1.96 * se,
+         label = ifelse(term == "food_within",
+                        "Within female ",
+                        "Between females "))
 
-ribbon <- data.frame(
-  x    = rep(xs, 2),
-  ymin = c(b0 + ci["food_within", 1]    * xs, b0 + ci["food_between_c", 1] * xs),
-  ymax = c(b0 + ci["food_within", 2]    * xs, b0 + ci["food_between_c", 2] * xs),
-  term = rep(c("Within", "Between"), each = length(xs))
-)
-
-lines <- data.frame(
-  x    = rep(xs, 2),
-  y    = c(b0 + b_w * xs, b0 + b_b * xs),
-  term = rep(c("Within", "Between"), each = length(xs))
-)
-
-cols <- c("Within" = "firebrick", "Between" = "steelblue")
-
-ggplot(breeders_comp) +
-  geom_point(aes(x = food_within, y = layingdate), alpha = 0.12, size = 0.7) +
-  geom_ribbon(data = ribbon, aes(x = x, ymin = ymin, ymax = ymax, fill = term),
-              alpha = 0.2, colour = NA) +
-  geom_line(data = lines, aes(x = x, y = y, colour = term), linewidth = 1) +
-  scale_fill_manual(values = cols) +
-  scale_colour_manual(values = cols) +
-  coord_cartesian(xlim = rng) +
-  labs(x = "Food index (Voles per female, centred)", y = "Laying date (days after 1. January)",
-       fill = NULL, colour = NULL) +
-  theme_bw() +
-  labs(title = "Within- and between-individual effects of\nper-capita food on laying date")
-
+ggplot(d, aes(est, label, colour = label)) +
+  geom_vline(xintercept = 0, linetype = 2, colour = "grey45") +
+  geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.9, linewidth = 1) +
+  scale_colour_manual(values = c("steelblue", "firebrick"), guide = "none") +
+  labs(x = "Change in laying date (days per unit food index)", y = NULL,
+       title = "Food effect on laying date, within vs between females") +
+  theme_bw(base_size = 12)
 
 ggsave("fig_food_index_within_between.png", width = 6, height = 4, dpi = 300)
 
 
+#appendix table ######
+
+
+
+library(glmmTMB); library(broom.mixed); library(dplyr); library(flextable)
+
+
+f1 <- function(x, d = 2) {
+  if (length(x) == 0 || is.na(x)) return("")
+  formatC(x, format = "f", digits = d)
+}
+
+fci <- function(est, lo, hi, d = 2) {
+  if (length(est) == 0 || is.na(est)) return("")
+  if (is.na(lo) || is.na(hi)) return(formatC(est, format = "f", digits = d))
+  sprintf("%.*f (%.*f, %.*f)", d, est, d, lo, d, hi)
+}
+
+
+fixed_tab <- function(m) {
+  b <- tryCatch(broom.mixed::tidy(m, effects = "fixed", conf.int = TRUE,
+                                  conf.level = 0.95),
+                error = function(e) NULL)
+  if (is.null(b)) return(NULL)
+  for (cc in c("estimate", "conf.low", "conf.high"))
+    if (!cc %in% names(b)) b[[cc]] <- NA_real_
+  b
+}
+
+pick <- function(b, pattern) {
+  if (is.null(b)) return(NULL)
+  hit <- grep(pattern, b$term, ignore.case = TRUE, value = TRUE)
+  if (!length(hit)) return(NULL)
+  b[b$term == hit[1], , drop = FALSE]
+}
+
+triple <- function(df) {
+  if (is.null(df) || nrow(df) == 0) return(c(NA_real_, NA_real_, NA_real_))
+  c(df$estimate[1], df$conf.low[1], df$conf.high[1])
+}
+
+
+vc_table <- function(m) {
+  vc <- tryCatch(VarCorr(m)$cond, error = function(e) NULL)
+  if (is.null(vc)) return(NULL)
+  fam <- tryCatch(family(m)$family, error = function(e) NA_character_)
+  est <- vapply(vc, function(x) as.numeric(x[1, 1]), numeric(1))
+  lo <- hi <- rep(NA_real_, length(est))
+  names(lo) <- names(hi) <- names(est)
+
+  if (identical(fam, "gaussian")) {
+    s2 <- sigma(m)^2
+    ci <- tryCatch(confint(m, method = "profile"), error = function(e) NULL)
+    th <- if (!is.null(ci)) ci[grepl("^theta_", rownames(ci)), , drop = FALSE] else NULL
+    if (!is.null(th) && nrow(th) == length(est)) {
+      for (i in seq_along(est)) {
+        l <- th[i, 1]^2 * s2; h <- th[i, 2]^2 * s2
+        if (is.finite(l) && is.finite(h) && est[i] >= l && est[i] <= h) {
+          lo[i] <- l; hi[i] <- h
+        }
+      }
+    }
+  }
+  data.frame(var = est, lo = lo, hi = hi)
+}
+
+resid_var <- function(m) {
+  fam <- tryCatch(family(m)$family, error = function(e) NA_character_)
+  if (identical(fam, "gaussian")) return(sigma(m)^2)
+  if (fam %in% c("binomial", "poisson", "compois", "nbinom2")) return(pi^2 / 3)
+  NA_real_
+}
+
+
+model_row <- function(m, digits = 2) {
+  b  <- fixed_tab(m)
+  ic <- triple(pick(b, "^\\(Intercept\\)"))
+  wi <- triple(pick(b, "within"))
+  bw <- triple(pick(b, "between"))
+
+  rest <- if (is.null(b)) NULL else
+    b[!grepl("^\\(Intercept\\)|within|between", b$term), , drop = FALSE]
+  po <- if (!is.null(rest) && nrow(rest) >= 1)
+    c(rest$estimate[1], rest$conf.low[1], rest$conf.high[1]) else
+    c(NA_real_, NA_real_, NA_real_)
+
+  vt    <- vc_table(m)
+  v_id  <- if (!is.null(vt) && "individual_id" %in% rownames(vt)) vt["individual_id", ] else NULL
+  v_yr  <- if (!is.null(vt) && "year"          %in% rownames(vt)) vt["year", ]          else NULL
+  v_res <- resid_var(m)
+
+  rp <- c(NA_real_, NA_real_)
+  if (!is.null(v_id)) {
+    v_y <- if (is.null(v_yr)) 0 else v_yr$var
+    tot <- v_id$var + v_y + v_res
+    rp  <- c(v_id$var / tot, if (v_y == 0) NA_real_ else v_y / tot)
+  }
+
+  data.frame(
+    Intercept = fci(ic[1], ic[2], ic[3], digits),
+    Population = fci(po[1], po[2], po[3], digits),
+    `Within-subject` = fci(wi[1], wi[2], wi[3], digits),
+    `Between-subject` = fci(bw[1], bw[2], bw[3], digits),
+    `Var: individual` = if (is.null(v_id)) "" else fci(v_id$var, v_id$lo, v_id$hi, digits),
+    `Var: year` = if (is.null(v_yr)) "" else fci(v_yr$var, v_yr$lo, v_yr$hi, digits),
+    `Var: residual` = f1(v_res, digits),
+    `Repeat: individual` = f1(rp[1], digits),
+    `Repeat: year` = f1(rp[2], digits),
+    check.names = FALSE, stringsAsFactors = FALSE
+  )
+}
+
+
+build_table <- function(models, digits = 2) {
+  rows <- lapply(models, model_row, digits = digits)
+  out  <- do.call(rbind, rows)
+  cbind(Model = names(models), out, stringsAsFactors = FALSE)
+}
+
+
+write_tab <- function(models, path, fs = 8) {
+  tab  <- build_table(models)
+  keep <- c(TRUE, vapply(tab[, -1], function(x) any(nzchar(x)), logical(1)))
+  tab  <- tab[, keep]
+
+  ft <- flextable(tab) |>
+    bold(part = "header") |>
+    align(j = -1, align = "center", part = "body") |>
+    align(j = -1, align = "center", part = "header") |>
+    fontsize(size = fs, part = "all") |>
+    border_remove() |>
+    width(j = 1, width = 1.8) |>
+    width(j = 2:ncol(tab), width = 0.95)
+
+  save_as_html(ft, path = path)
+  write.csv(tab, sub("\\.html$", ".csv", path), row.names = FALSE)
+  invisible(tab)
+}
+
+
+lay_models <- list(
+  "Null"            = m_null,
+  "NAO"             = m_lay,
+  "NAO slope"       = m_slope_indiv,
+  "Hellmann"        = m_hellmann,
+  "Sahel"           = m_sahel,
+  "NAO + voles"     = m_lay_both,
+  "Voles + density" = m_lay_density,
+  "Food index"      = m_foodindex,
+  "Within/between"  = m_split
+)
+
+succ_models <- list(
+  "Timing"        = m_timing,
+  "Timing + food" = m_timing_food,
+  "Age"           = m_fledgedprop,
+  "Age + timing"  = m_fledge_timing
+)
+
+
+tab_lay  <- write_tab(lay_models,  "model_table_laying2.html")
+tab_succ <- write_tab(succ_models, "model_table_success.html", fs = 9)
+
+names(tab_lay)
 
 
 
